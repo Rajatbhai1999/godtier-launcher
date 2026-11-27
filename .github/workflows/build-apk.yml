@@ -1,0 +1,41 @@
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project
+        id: find
+        run: |
+          ls -la
+          if ls ./*.zip >/dev/null 2>&1; then unzip -q -o "$(ls -t ./*.zip | head -n 1)"; fi
+          F=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n 1)
+          if [ -z "$F" ]; then echo "No project found. Upload the project zip to the main page of the repository."; exit 1; fi
+          DIR=$(dirname "$F")
+          echo "Project folder: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.13
+      - name: Build APKs
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: gradle assembleProDebug assembleProRelease assemblePlayDebug assemblePlayRelease --no-daemon --continue --stacktrace
+      - name: Upload APKs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GodTierLauncher-APKs
+          path: ${{ steps.find.outputs.dir }}/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
